@@ -1,0 +1,9 @@
+{{> staff#head}}
+<p class="lead">Shared recipes that people have reported. Removing one only stops public sharing; the owner keeps their copy.</p>
+<div class="bar">{{#each filters}}<button class="chip" data-f="{{k}}" aria-pressed="{{on}}">{{label}}</button>{{/each}}</div>
+<div id="rf"></div>
+<div id="rl"></div>
+
+<template id="list">{{#each items}}<div class="trow glass"><b>{{title}} <span class="badge dark">{{reason}}</span></b>
+<span class="row" style="flex-wrap:nowrap"><a class="btn" href="#/s/{{recipeId}}" target="_blank" rel="noopener">View</a>{{#if open}}<button class="btn main" data-a="remove" data-id="{{id}}">Remove sharing</button>{{#if canBan}}<button class="btn" data-a="ban" data-id="{{id}}">Restrict owner</button>{{/if}}<button class="btn" data-a="dismiss" data-id="{{id}}">Dismiss</button>{{/if}}</span>
+<small>Reported by {{by}} on {{when}}{{#if note}} · "{{note}}"{{/if}}{{#if outcome}} · {{outcome}}{{/if}}</small></div>{{else}}<div class="empty glass"><h3>No reports</h3>Nothing to review right now.</div>{{/each}}</template>

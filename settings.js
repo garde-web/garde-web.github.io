@@ -13,7 +13,7 @@ export const FEATURES = [
   ["tickets", "New support tickets", "Letting people open new tickets"]
 ];
 // What each staff member may do. Admins can always do everything. Enforced by the Firestore rules.
-export const PERMS = [["tickets", "Support tickets"], ["reserve", "Members and Reserve access"], ["library", "Sous library"], ["replies", "Saved replies"], ["errors", "Error reports"]];
+export const PERMS = [["tickets", "Support tickets"], ["reserve", "Members and Reserve access"], ["library", "Sous library"], ["replies", "Saved replies"], ["errors", "Error reports"], ["ban", "Suspend and ban accounts (off unless you tick it)", true], ["moderate", "Reported recipes and shared recipes (off unless you tick it)", true]];
 
 export const DEFAULT_SITE = {
   siteName: "Garde", contactEmail: "", accent: "#e5532d", freeLimit: 50, reservePrice: "$9.99 / month", reserveRequests: true, defaultGrantMonths: 0,
@@ -108,7 +108,7 @@ export function mountSettings(ctx) {
     const p = ctx.prefs, can = "Notification" in window;
     const ok = await show("staff-me", { tabs, signature: p.signature || "", autoAssign: p.autoAssign !== false, sound: !!p.sound, desktop: !!p.desktop && can, canDesktop: can,
       filters: [["open", "Needs reply"], ["pending", "Waiting"], ["mine", "Mine"], ["unassigned", "Unassigned"], ["all", "All"]].map(([v, label]) => ({ v, label, on: v === (p.defaultFilter || "open") })),
-      role: ctx.isAdmin ? "Admin" : "Staff", perms: PERMS.map(([k, label]) => ({ label, on: ctx.can(k) })) });
+      role: ctx.isAdmin ? "Admin" : "Staff", perms: PERMS.map(([k, label, strict]) => ({ label: label.replace(" (off unless you tick it)", ""), on: strict ? ctx.canStrict(k) : ctx.can(k) })) });
     if (!ok) return;
     $("#mdt") && ($("#mdt").onchange = async e => { if (e.target.checked && Notification.permission !== "granted") { const r = await Notification.requestPermission(); if (r !== "granted") { e.target.checked = false; toast("Notifications are blocked in your browser settings for this site."); } } });
     $("#mtest").onclick = () => ctx.notifyStaff({ subject: "This is a test notification", test: true });

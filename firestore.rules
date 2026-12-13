@@ -12,22 +12,27 @@ service cloud.firestore {
     }
     // What a staff member may do. Admins can do everything; others can do everything unless an admin turned a permission off.
     function perm(p) { return isAdmin() || (isStaff() && get(/databases/$(db)/documents/staff/$(request.auth.uid)).data.get('perms', {}).get(p, true) == true); }
+    // Powerful permissions are opt-in: an admin has to switch them on for a staff member.
+    function permOn(p) { return isAdmin() || (isStaff() && get(/databases/$(db)/documents/staff/$(request.auth.uid)).data.get('perms', {}).get(p, false) == true); }
+    // A suspended or banned account can still read and open support tickets (to appeal) but cannot write anything else.
+    function sanctioned(uid) { return exists(/databases/$(db)/documents/sanctions/$(uid)) && (get(/databases/$(db)/documents/sanctions/$(uid)).data.until == 0 || get(/databases/$(db)/documents/sanctions/$(uid)).data.until > request.time.toMillis()); }
+    function standing(uid) { return owner(uid) && !sanctioned(uid); }
     function ticketOwner(id) { return get(/databases/$(db)/documents/tickets/$(id)).data.uid == request.auth.uid; }
     function owner(uid) { return signedIn() && request.auth.uid == uid; }
 
     // Everything under a user is private to that user. Plans and templates are Reserve features.
-    match /users/{uid}/recipes/{id} { allow read, write: if owner(uid); }
-    match /users/{uid}/photos/{id} { allow read, write: if owner(uid); }
-    match /users/{uid}/meta/{id} { allow read, write: if owner(uid); }
-    match /users/{uid}/plans/{id} { allow read: if owner(uid); allow write: if owner(uid) && reserveOk(uid); }
-    match /users/{uid}/templates/{id} { allow read: if owner(uid); allow write: if owner(uid) && reserveOk(uid); }
+    match /users/{uid}/recipes/{id} { allow read: if owner(uid); allow write: if standing(uid); }
+    match /users/{uid}/photos/{id} { allow read: if owner(uid); allow write: if standing(uid); }
+    match /users/{uid}/meta/{id} { allow read: if owner(uid); allow write: if standing(uid); }
+    match /users/{uid}/plans/{id} { allow read: if owner(uid); allow write: if standing(uid) && reserveOk(uid); }
+    match /users/{uid}/templates/{id} { allow read: if owner(uid); allow write: if standing(uid) && reserveOk(uid); }
 
     // Recipes someone chose to share. Anyone with the link can read; only the owner can write.
     match /shared/{id} {
       allow read: if true;
-      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
-      allow update: if signedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
-      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if standing(request.auth.uid) && request.resource.data.uid == request.auth.uid;
+      allow update: if standing(request.auth.uid) && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+      allow delete: if (signedIn() && resource.data.uid == request.auth.uid) || permOn('moderate');
     }
 
     match /profiles/{uid} {
@@ -101,6 +106,29 @@ service cloud.firestore {
 
     // Queue read by the "Trigger Email from Firestore" extension (optional)
     match /mail/{id} { allow create: if isStaff(); }
+
+    // Suspensions and bans. The person can read their own (to see who and why); only staff with the Ban permission can change them.
+    // Only admins can act on another staff member, and nobody can act on themselves.
+    match /sanctions/{uid} {
+      allow read: if owner(uid) || permOn('ban');
+      allow create, update: if permOn('ban') && uid != request.auth.uid && (!exists(/databases/$(db)/documents/staff/$(uid)) || (isAdmin() && get(/databases/$(db)/documents/staff/$(uid)).data.get('role', '') != 'admin'))
+        && request.resource.data.keys().hasOnly(['type', 'reason', 'by', 'byName', 'at', 'until', 'name', 'email'])
+        && request.resource.data.type in ['suspend', 'ban'] && request.resource.data.by == request.auth.uid
+        && request.resource.data.reason is string && request.resource.data.reason.size() >= 5 && request.resource.data.reason.size() <= 600
+        && request.resource.data.until is int && (request.resource.data.type == 'ban' || request.resource.data.until > 0);
+      allow delete: if permOn('ban');
+      match /log/{lid} {
+        allow read: if permOn('ban');
+        allow create: if permOn('ban') && request.resource.data.by == request.auth.uid;
+      }
+    }
+
+    // Reports of shared recipes. Anyone signed in can report; staff with the Moderation permission handle them.
+    match /reports/{id} {
+      allow create: if signedIn() && request.resource.data.by == request.auth.uid && request.resource.data.status == 'open'
+        && request.resource.data.keys().hasOnly(['recipeId', 'title', 'owner', 'reason', 'note', 'by', 'byName', 'at', 'status']);
+      allow read, update, delete: if permOn('moderate');
+    }
 
     match /config/{id} {
       allow read: if true;

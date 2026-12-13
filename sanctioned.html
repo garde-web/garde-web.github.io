@@ -1,0 +1,6 @@
+<section class="empty glass" style="max-width:600px;margin:8vh auto;text-align:left;padding:36px">
+{{#if ban}}<span class="badge ban">BANNED</span><h2 style="margin:14px 0 8px">Your Garde account has been banned</h2>{{/if}}{{#if suspend}}<span class="badge sus">SUSPENDED</span><h2 style="margin:14px 0 8px">Your Garde account is suspended</h2>{{/if}}
+<p class="meta">Issued by <b>{{by}}</b> on {{when}}.{{#if permanent}} This is permanent.{{else}} It ends on <b>{{ends}}</b>.{{/if}}</p>
+<div class="panel" style="margin:18px 0"><b>Reason</b><p style="margin-top:6px">{{reason}}</p></div>
+<p class="meta">While this is in place you can't add or change recipes. Your saved recipes are safe. If you think this was a mistake, you can appeal by opening a support ticket.</p>
+<div class="row" style="margin-top:20px"><a class="btn main" href="#/support">Appeal or contact support</a><button class="btn" id="sbye">Sign out</button></div></section>

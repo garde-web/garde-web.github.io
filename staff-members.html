@@ -1,6 +1,6 @@
 {{> staff#head}}
 <p class="lead">Everyone who has signed in. Grant or revoke Garde Reserve{{#if admin}} and manage the team{{/if}}.</p>
-<div class="bar"><input id="mq" type="search" placeholder="Search by name or email" aria-label="Search members"><button class="chip" id="ro" aria-pressed="false">Reserve only</button><button class="chip" id="so" aria-pressed="false">Team only</button>
+<div class="bar"><input id="mq" type="search" placeholder="Search by name or email" aria-label="Search members"><button class="chip" id="ro" aria-pressed="false">Reserve only</button><button class="chip" id="so" aria-pressed="false">Team only</button><button class="chip" id="xo" aria-pressed="false">Restricted only</button>
   <select id="gm" style="width:auto" aria-label="Reserve length"><option value="0">Grant: no end date</option><option value="1">Grant: 1 month</option><option value="3">Grant: 3 months</option><option value="12">Grant: 12 months</option></select></div>
 <div id="pm"></div>
 <div id="ml"></div>
@@ -10,6 +10,6 @@
 <template id="perms"><div class="panel glass"><h3>Permissions for {{name}}</h3><p class="meta">What this person can do in the Staff area. Admins always have full access.</p>
 <div class="featlist">{{#each perms}}<label class="chk featrow"><input type="checkbox" data-perm="{{k}}"{{#if on}} checked{{/if}}><span><b>{{label}}</b></span></label>{{/each}}</div>
 <div class="row" style="margin-top:18px"><button class="btn main" id="psave">Save permissions</button><button class="btn" id="pcancel">Cancel</button></div></div></template>
-<template id="list">{{#each members}}<div class="trow glass"><b>{{name}} {{#if reserve}}<span class="badge">RESERVE</span>{{/if}}{{#if role}}<span class="badge dark">{{role}}</span>{{/if}}</b>
-<span class="row" style="flex-wrap:nowrap"><button class="btn {{reserveClass}}" data-act="{{reserveAct}}" data-id="{{id}}">{{reserveLabel}}</button>{{#if canTeam}}{{#if role}}<button class="btn" data-act="perms" data-id="{{id}}">Permissions</button>{{/if}}<button class="btn" data-act="{{teamAct}}" data-id="{{id}}">{{teamLabel}}</button>{{/if}}</span>
-<small>{{email}} · last seen {{seen}}{{#if reserve}} · Reserve {{until}}{{/if}}</small></div>{{else}}<div class="empty glass"><h3>No members found</h3>People appear here after they sign in to Garde.</div>{{/each}}</template>
+<template id="list">{{#each members}}<div class="trow glass"><b>{{name}} {{#if reserve}}<span class="badge">RESERVE</span>{{/if}}{{#if role}}<span class="badge dark">{{role}}</span>{{/if}}{{#if sanc}}<span class="badge {{sancCls}}">{{sancLabel}}</span>{{/if}}</b>
+<span class="row" style="flex-wrap:wrap"><button class="btn {{reserveClass}}" data-act="{{reserveAct}}" data-id="{{id}}">{{reserveLabel}}</button>{{#if canSanction}}{{#if sanc}}<button class="btn main" data-act="lift" data-id="{{id}}">Lift restriction</button>{{else}}<button class="btn" data-act="suspend" data-id="{{id}}">Suspend</button><button class="btn" data-act="ban" data-id="{{id}}">Ban</button>{{/if}}{{/if}}{{#if canTeam}}{{#if role}}<button class="btn" data-act="perms" data-id="{{id}}">Permissions</button>{{/if}}<button class="btn" data-act="{{teamAct}}" data-id="{{id}}">{{teamLabel}}</button>{{/if}}</span>
+<small>{{email}} · last seen {{seen}}{{#if sancNote}}<br>{{sancNote}}{{/if}}{{#if reserve}} · Reserve {{until}}{{/if}}</small></div>{{else}}<div class="empty glass"><h3>No members found</h3>People appear here after they sign in to Garde.</div>{{/each}}</template>

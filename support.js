@@ -24,10 +24,9 @@ const untilText = u => u > 0 ? "until " + new Date(u).toLocaleDateString() : "wi
 export function mountSupport(ctx) {
   const { db, app, $, toast, show, fill } = ctx, stamp = serverTimestamp, me = () => ctx.user;
   const cats = () => ctx.site.support.categories;
-  const audit = (action, target, detail = "") => addDoc(collection(db, "audit"), { at: stamp(), by: me().uid, byName: me().displayName || me().email || "", action, target, detail }).catch(() => {});
+  const audit = ctx.audit = (action, target, detail = "") => addDoc(collection(db, "audit"), { at: stamp(), by: me().uid, byName: me().displayName || me().email || "", action, target, detail }).catch(() => {});
   const grant = async (uid, months, name) => { try { await setDoc(doc(db, "reserve", uid), { since: stamp(), by: me().uid, until: months ? Date.now() + months * 30 * DAYMS : 0 }); audit("granted Reserve to", name || uid, months ? months + " month(s)" : "no end date"); toast("Reserve granted"); } catch (e) { toast("Couldn't update. Check your Firestore rules."); } };
   const revoke = async (uid, name) => { try { await deleteDoc(doc(db, "reserve", uid)); audit("revoked Reserve from", name || uid); toast("Reserve revoked"); } catch (e) { toast("Couldn't update. Check your Firestore rules."); } };
-  ctx.audit = audit;
   const cmp = (a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || secs(a.updatedAt) - secs(b.updatedAt);
   // Ticket rows for shared.html
   const rows = (list, sv, sla = (+ctx.site.support.slaHours || 0) * 3600) => list.map(t => ({ overdue: !!(sv && t.status === "open" && sla > 0 && Date.now() / 1000 - secs(t.updatedAt) > sla), id: t.id, unread: !sv && !!t.unread, priority: sv && !!t.priority, subject: t.subject, status: t.status, label: LABEL[sv ? "staff" : "user"][t.status] || t.status,
@@ -147,12 +146,18 @@ export function mountSupport(ctx) {
   async function staff(tab) {
     if (!ctx.isStaff) { await show("staff#denied"); return; }
     // Each person only sees the tabs their permissions allow (admins see everything)
-    const list = [["overview", "Overview", "tickets"], ["tickets", "Tickets", "tickets"], ["members", "Members", "reserve"], ["library", "Library", "library"], ["replies", "Replies", "replies"], ["errors", "Errors", "errors"]]
-      .filter(x => ctx.can(x[2])).map(x => [x[0], x[1]])
-      .concat(ctx.isAdmin ? [["newsroom", "Newsroom"], ["status", "Status"], ["settings", "Settings"]] : [], [["me", "My settings"]]);
-    if (!list.some(x => x[0] === tab)) tab = list[0][0];
-    const tabs = list.map(([k, label]) => ({ k, label, on: k === tab }));
-    await ({ overview, tickets, members, library, replies, errors, me: t => ctx.settingsMe(t), status: t => ctx.statusAdmin(t), newsroom: t => ctx.newsAdmin(t), settings: t => ctx.settingsAdmin(t) }[tab])(tabs);
+    const G = [
+      ["Support", [["overview", "Overview", "tickets"], ["tickets", "Tickets", "tickets"], ["replies", "Saved replies", "replies"], ["errors", "Error reports", "errors"]]],
+      ["People", [["members", "Members", "reserve"], ["sanctions", "Suspensions and bans", "~ban"]]],
+      ["Content", [["library", "Sous library", "library"], ["reports", "Reported recipes", "~moderate"]]],
+      ["Site", ctx.isAdmin ? [["newsroom", "Newsroom"], ["status", "Status page"], ["settings", "Site settings"], ["audit", "Activity log"]] : []],
+      ["You", [["me", "My settings"]]]
+    ];
+    const ok = x => !x[2] || (x[2][0] === "~" ? ctx.canStrict(x[2].slice(1)) : ctx.can(x[2]));
+    const list = []; G.forEach(([g, items]) => items.filter(ok).forEach((x, i) => list.push({ k: x[0], label: x[1], group: g, first: i === 0 })));
+    if (!list.some(x => x.k === tab)) tab = list[0].k;
+    const tabs = list.map(x => ({ ...x, on: x.k === tab }));
+    await ({ overview, tickets, members, library, replies, errors, sanctions: t => ctx.modSanctions(t), reports: t => ctx.modReports(t), audit: t => ctx.modAudit(t), me: t => ctx.settingsMe(t), status: t => ctx.statusAdmin(t), newsroom: t => ctx.newsAdmin(t), settings: t => ctx.settingsAdmin(t) }[tab])(tabs);
   }
 
   async function overview(tabs) {
@@ -191,7 +196,8 @@ export function mountSupport(ctx) {
 
   async function members(tabs) {
     if (!(await show("staff-members", { tabs, admin: ctx.isAdmin }))) return;
-    let all = [], rs = {}, team = {}, q = "", ro = false, so = false;
+    let all = [], rs = {}, team = {}, sx = {}, q = "", ro = false, so = false, xo = false;
+    const strict = ctx.canStrict("ban");
     const nm = id => (all.find(m => m.id === id) || {}).name || id;
     $("#gm").value = String(ctx.site.defaultGrantMonths || 0);
     const act = (a, id) => {
@@ -200,29 +206,35 @@ export function mountSupport(ctx) {
       else if (a === "team") setDoc(doc(db, "staff", id), { role: "agent", by: me().uid, at: stamp() }).then(() => { audit("made staff", nm(id)); toast("Added to the team"); }).catch(() => toast("Couldn't update the team."));
       else if (a === "perms") {
         const cur = (team[id] && team[id].perms) || {};
-        fill($("#pm"), "staff-members#perms", { name: nm(id), perms: PERMS.map(([k, label]) => ({ k, label, on: cur[k] !== false })) }).then(() => {
+        fill($("#pm"), "staff-members#perms", { name: nm(id), perms: PERMS.map(([k, label, strict]) => ({ k, label, on: strict ? cur[k] === true : cur[k] !== false })) }).then(() => {
           $("#pcancel").onclick = () => { $("#pm").innerHTML = ""; };
           $("#psave").onclick = async () => { const perms = {}; app.querySelectorAll("[data-perm]").forEach(c => { perms[c.dataset.perm] = c.checked; }); try { await setDoc(doc(db, "staff", id), { perms }, { merge: true }); audit("changed permissions for", nm(id)); toast("Permissions saved"); $("#pm").innerHTML = ""; } catch (e) { toast("Couldn't save. Check your Firestore rules."); } };
           $("#pm").scrollIntoView && $("#pm").scrollIntoView({ behavior: "smooth", block: "center" });
         });
       }
+      else if (a === "suspend" || a === "ban") { const m = all.find(x => x.id === id) || {}, t = team[id]; ctx.mod.openForm({ id, name: m.name || m.email || id, email: m.email || "", isStaff: !!t, isAdmin: !!t && t.role === "admin" }, $("#pm"), a); }
+      else if (a === "lift") { if (confirm("Lift the restriction on " + nm(id) + "?")) ctx.mod.lift(id, nm(id)); }
       else if (a === "unteam") deleteDoc(doc(db, "staff", id)).then(() => { audit("removed from staff", nm(id)); toast("Removed from the team"); }).catch(() => toast("Couldn't update the team."));
     };
     const draw = async () => {
-      const list = all.filter(m => (!ro || rs[m.id]) && (!so || team[m.id]) && `${m.name} ${m.email}`.toLowerCase().includes(q)).sort((a, b) => secs(b.lastSeen) - secs(a.lastSeen));
+      const list = all.filter(m => (!ro || rs[m.id]) && (!so || team[m.id]) && (!xo || sx[m.id]) && `${m.name} ${m.email}`.toLowerCase().includes(q)).sort((a, b) => secs(b.lastSeen) - secs(a.lastSeen));
       const ok = await fill($("#ml"), "staff-members#list", { members: list.map(m => { const r = rs[m.id], tm = team[m.id], role = tm ? (tm.role || "agent") : "";
-        return { id: m.id, name: m.name || m.email, email: m.email, seen: when(m.lastSeen), reserve: !!r, until: r ? untilText(r.until || 0) : "", role: role ? (role === "admin" ? "ADMIN" : "STAFF") : "",
+        return { id: m.id, name: m.name || m.email, email: m.email, seen: when(m.lastSeen), reserve: !!r, until: r ? untilText(r.until || 0) : "", role: role ? (role === "admin" ? "ADMIN" : "STAFF") : "", sanc: !!sx[m.id], sancLabel: sx[m.id] ? (sx[m.id].type === "ban" ? "BANNED" : "SUSPENDED") : "", sancCls: sx[m.id] && sx[m.id].type === "ban" ? "ban" : "sus", sancNote: sx[m.id] ? `${sx[m.id].type === "ban" ? "Banned" : "Suspended"} by ${sx[m.id].byName || "staff"}: ${sx[m.id].reason}` : "",
+          canSanction: strict && m.id !== me().uid && role !== "admin" && (ctx.isAdmin || !role),
           reserveClass: r ? "" : "main", reserveAct: r ? "revoke" : "grant", reserveLabel: r ? "Revoke" : "Grant Reserve",
           canTeam: ctx.isAdmin && m.id !== me().uid && role !== "admin", teamAct: role ? "unteam" : "team", teamLabel: role ? "Remove staff" : "Make staff" }; }) });
       if (ok) app.querySelectorAll("[data-act]").forEach(b => b.onclick = () => act(b.dataset.act, b.dataset.id));
     };
     $("#mq").oninput = e => { q = e.target.value.toLowerCase(); draw(); };
     $("#ro").onclick = e => { ro = !ro; e.target.setAttribute("aria-pressed", ro); draw(); };
+    if (!strict) $("#xo").hidden = true;
+    $("#xo").onclick = e => { xo = !xo; e.target.setAttribute("aria-pressed", xo); draw(); };
     $("#so").onclick = e => { so = !so; e.target.setAttribute("aria-pressed", so); draw(); };
     $("#gu").onclick = () => { const v = $("#uid").value.trim(); if (v.length < 10) return toast("Paste a full account ID"); grant(v, +$("#gm").value, v); $("#uid").value = ""; };
     const off = [
       onSnapshot(collection(db, "profiles"), s => { all = s.docs.map(d => ({ id: d.id, ...d.data() })); draw(); }, () => toast("Couldn't load members. Publish the updated Firestore rules.")),
       onSnapshot(collection(db, "reserve"), s => { rs = {}; s.docs.forEach(d => { if (reserveActive({ exists: () => true, data: () => d.data() })) rs[d.id] = d.data(); }); draw(); }, () => {}),
+      ...(strict ? [onSnapshot(collection(db, "sanctions"), s => { sx = {}; s.docs.forEach(d => { if (ctx.mod.active(d.data())) sx[d.id] = d.data(); }); draw(); }, () => {})] : []),
       onSnapshot(collection(db, "staff"), s => { team = {}; s.docs.forEach(d => { team[d.id] = d.data(); }); draw(); }, () => {})
     ];
     ctx.setUnsub(() => off.forEach(f => f()));

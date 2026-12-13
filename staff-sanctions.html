@@ -1,0 +1,20 @@
+{{> staff#head}}
+<p class="lead">Suspend or ban accounts. The person sees who acted, when, and why, and can still open a support ticket to appeal.</p>
+<div class="bar"><input id="sq" type="search" placeholder="Search name, email, reason or staff member" aria-label="Search sanctions">{{#each filters}}<button class="chip" data-f="{{k}}" aria-pressed="{{on}}">{{label}}</button>{{/each}}</div>
+<div id="sf"></div>
+<div id="sl"></div>
+<div class="panel glass" style="margin-top:28px"><h3>Act on an account ID</h3><p class="meta">For someone not in the list above. Better still: use the Suspend and Ban buttons on the Members tab.</p>
+  <div class="row nowrap" style="margin-top:16px"><input id="sidv" placeholder="Account ID" aria-label="Account ID"><button class="btn main" id="sid">Continue</button></div></div>
+
+<template id="list">{{#each items}}<div class="trow glass"><b>{{name}} <span class="badge {{cls}}">{{label}}</span>{{#if active}}{{else}} <span class="badge off">ENDED</span>{{/if}}</b>
+<span class="row" style="flex-wrap:nowrap"><button class="btn" data-a="hist" data-id="{{id}}">History</button>{{#if active}}<button class="btn" data-a="edit" data-id="{{id}}">Change</button><button class="btn main" data-a="lift" data-id="{{id}}">Lift</button>{{else}}<button class="btn" data-a="clear" data-id="{{id}}">Clear</button>{{/if}}</span>
+<small>{{#if email}}{{email}} · {{/if}}{{ends}} · by {{by}} on {{when}}<br>Reason: {{reason}}</small><div id="h-{{id}}" style="grid-column:1/-1"></div></div>{{else}}<div class="empty glass"><h3>Nothing here</h3>No accounts match. Use the Suspend and Ban buttons on the Members tab to act on someone.</div>{{/each}}</template>
+
+<template id="form"><div class="panel glass"><h3>Restrict {{name}}</h3><p class="meta">{{#if email}}{{email}}. {{/if}}They will see your name, the reason and the end date. This is recorded in the activity log.</p>
+<div class="row" style="margin-top:14px"><label class="chk"><input type="radio" name="sty" value="suspend"{{#if suspend}} checked{{/if}}> Suspend (temporary)</label><label class="chk"><input type="radio" name="sty" value="ban"{{#if ban}} checked{{/if}}> Ban</label></div>
+<label class="meta" for="sdur" style="display:block;margin-top:14px">How long</label><select id="sdur" style="width:auto">{{#each durs}}<option value="{{v}}"{{#if on}} selected{{/if}}>{{label}}</option>{{/each}}</select>
+<label class="meta" for="srs" style="display:block;margin-top:14px">Reason (shown to the person)</label><textarea id="srs" rows="3" maxlength="600" placeholder="e.g. Posted spam in shared recipes"></textarea>
+<p class="meta" style="margin-top:12px"><b>Preview:</b> <span id="spv"></span></p>
+<div class="row" style="margin-top:18px"><button class="btn main" id="sgo">Confirm</button><button class="btn" id="sno">Cancel</button></div></div></template>
+
+<template id="history">{{#each log}}<div class="meta" style="padding:6px 0;border-top:1px solid var(--edge)"><b>{{label}}</b> by {{by}} · {{when}}{{#if until}} · {{until}}{{/if}}{{#if reason}}<br>{{reason}}{{/if}}</div>{{else}}<p class="meta">No history yet.</p>{{/each}}</template>

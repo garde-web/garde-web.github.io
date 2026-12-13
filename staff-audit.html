@@ -1,0 +1,6 @@
+{{> staff#head}}
+<p class="lead">Everything staff have done, newest first (the latest 300 actions).</p>
+<div class="bar"><input id="aq" type="search" placeholder="Search the log" aria-label="Search the log">{{#each filters}}<button class="chip" data-f="{{k}}" aria-pressed="{{on}}">{{label}}</button>{{/each}}<button class="btn" id="aexp">Export CSV</button></div>
+<div id="al"></div>
+
+<template id="list"><p class="meta">{{count}} entries</p>{{#each items}}<div class="trow glass"><b>{{who}} {{action}} {{target}}</b><span class="meta">{{when}}</span>{{#if detail}}<small style="grid-column:1/-1">{{detail}}</small>{{/if}}</div>{{else}}<div class="empty glass"><h3>Nothing logged</h3>Staff actions appear here.</div>{{/each}}</template>

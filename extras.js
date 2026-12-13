@@ -17,9 +17,10 @@ export function mountExtras(ctx) {
     if (!s || !s.exists()) { await show("public#missing"); return; }
     const r = s.data();
     const ok = await show("public", { title: r.title, photo: r.photo || "", image: r.image || "", by: r.by || "a Garde user", ingredients: r.ingredients || [], steps: r.steps || [], notes: r.notes || "",
-      meta: [r.time, r.servings && r.servings + " servings"].filter(Boolean).join(" · ") });
+      canReport: !!ctx.user, meta: [r.time, r.servings && r.servings + " servings"].filter(Boolean).join(" · ") });
     if (!ok) return;
     $("#pr").onclick = () => window.print();
+    if ($("#rp")) $("#rp").onclick = () => ctx.mod.report({ id, title: r.title, owner: r.uid });
     $("#sv2").onclick = () => { ctx.stashSeed({ title: r.title, time: r.time || "", servings: String(r.servings || ""), image: r.image || "", ingredients: r.ingredients || [], steps: r.steps || [], tags: r.tags || [] }); location.hash = ctx.user ? "#/add" : "#/login"; };
   }
 

@@ -279,3 +279,20 @@ body.cooking main{padding-top:18px;min-height:100vh;display:flex;flex-direction:
 .quick:has(> :only-child){grid-template-columns:1fr}
 .badge{text-transform:uppercase}
 .btn.main:hover{background:var(--accent-dark,#c9431f)}
+
+/* ---- Staff area: grouped sidebar ---- */
+.snav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 28px}
+.snav .sgroup{flex-basis:100%;margin:10px 0 0;font-size:.74rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--mute)}
+.snav .sgroup:first-child{margin-top:0}
+@media (min-width:900px){
+  #app:has(> .snav){display:grid;grid-template-columns:230px minmax(0,1fr);column-gap:36px;align-items:start;max-width:1240px}
+  #app:has(> .snav) > *{grid-column:2}
+  #app:has(> .snav) > .pg{grid-column:1 / -1}
+  #app:has(> .snav) > .snav{grid-column:1;grid-row:2 / span 40;position:sticky;top:90px;flex-direction:column;align-items:stretch;gap:2px;margin:0}
+  .snav .chip{border:0;border-radius:10px;text-align:left;padding:9px 14px}
+  .snav .chip:hover{background:rgba(0,0,0,.05)}
+  .snav .sgroup{padding:0 14px;margin-top:18px}
+}
+.badge.ban{background:#b3261e}.badge.sus{background:#c77700}.badge.off{background:#8a847c}
+.trow .meta,.trow small{line-height:1.5}
+textarea#srs{width:100%}

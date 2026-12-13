@@ -9,6 +9,7 @@ import { mountStatus } from "./status.js";
 import { mergeSite, mountSettings } from "./settings.js";
 import { mountNews } from "./news.js";
 import { extractRecipe, bookmarklet, recipeTools, cleanHtml } from "./extract.js";
+import { mountMod, sanctionActive } from "./mod.js";
 import { mountSupport } from "./support.js";
 import { mountSous, weekEntries } from "./sous.js";
 import { onAuthStateChanged, signInWithPopup, signOut, reauthenticateWithPopup, deleteUser } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -25,10 +26,12 @@ const $ = (s, r = document) => r.querySelector(s);
 const lines = s => String(s || "").split("\n").map(x => x.trim()).filter(Boolean);
 const app = $("#app");
 const show = (spec, data) => fill(app, spec, data);
-let user = null, ready = false, recipes = null, isStaff = false, isAdmin = false, isReserve = false, unsub = null, site = mergeSite(null), prefs = { autoAssign: true }, perms = {}, knownOpen = null;
+let user = null, ready = false, recipes = null, isStaff = false, isAdmin = false, isReserve = false, unsub = null, site = mergeSite(null), prefs = { autoAssign: true }, perms = {}, knownOpen = null, sanction = null, sanctionTimer = null;
 const badges = { support: 0, staff: 0 };
 const on = f => site.features[f] !== false;        // is a feature switched on for everyone?
-const can = p => isAdmin || perms[p] !== false;    // may this staff member do this?
+const can = p => isAdmin || perms[p] !== false;
+const canStrict = p => isAdmin || (isStaff && perms[p] === true);   // opt-in permissions (ban, moderate)
+const locked = () => !isAdmin && sanctionActive(sanction);    // may this staff member do this?
 
 const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 2600); };
 const col = () => collection(db, "users", user.uid, "recipes");
@@ -52,10 +55,10 @@ function notifyStaff(t) {
   toast(t.test ? "Test alert sent" : "New ticket: " + t.subject);
 }
 
-let stopReserve = null, stopBadges = null;
+let stopReserve = null, stopBadges = null, stopSanction = null;
 const reserveOn = d => d.exists() && !(d.data().until > 0 && d.data().until < Date.now());
 onAuthStateChanged(auth, async u => {
-  stopReserve?.(); stopBadges?.(); stopReserve = stopBadges = null;
+  stopReserve?.(); stopBadges?.(); stopSanction?.(); stopReserve = stopBadges = stopSanction = null; clearTimeout(sanctionTimer); sanction = null;
   user = u; isStaff = isAdmin = isReserve = false; perms = {}; prefs = { autoAssign: true }; recipes = null; have = null; knownOpen = null; badges.support = badges.staff = 0;
   if (u) {
     await siteReady;
@@ -66,6 +69,12 @@ onAuthStateChanged(auth, async u => {
     if (!isStaff && pd && !pd.exists() && site.features.signups === false) { toast("New sign-ups are paused right now."); user = null; ready = true; await signOut(auth).catch(() => {}); route(); return; }
     setDoc(doc(db, "profiles", u.uid), { name: u.displayName || "", email: u.email || "", photo: u.photoURL || "", lastSeen: serverTimestamp(), ...(pd && pd.exists() ? {} : { since: serverTimestamp() }) }, { merge: true }).catch(() => {});
     stopReserve = onSnapshot(doc(db, "reserve", u.uid), x => { const v = reserveOn(x); if (v !== isReserve) { isReserve = v; if (v) toast("Garde Reserve is now active"); route(); } }, () => {});
+    // Suspensions and bans: watch live so a new restriction (or a lifted one) applies straight away
+    stopSanction = onSnapshot(doc(db, "sanctions", u.uid), x => {
+      const before = locked(); sanction = x.exists() ? x.data() : null; clearTimeout(sanctionTimer);
+      if (sanction && sanction.until > 0) sanctionTimer = setTimeout(() => { route(); }, Math.min(2147e6, Math.max(500, sanction.until - Date.now() + 500)));
+      if (ready && locked() !== before) route();
+    }, () => {});
     const allTickets = isStaff && can("tickets");
     stopBadges = onSnapshot(allTickets ? collection(db, "tickets") : query(collection(db, "tickets"), where("uid", "==", u.uid)), x => {
       const ts = x.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -102,6 +111,10 @@ async function route() {
   const [, page, id] = (location.hash || "#/").split("/");
   if (page === "import") { try { sessionStorage.setItem("garde.seed", id || ""); } catch {} location.hash = user ? "#/add" : "#/login"; return; }
   if (site.maintenance.on && !isStaff && !["status", "login", "privacy", "terms"].includes(page)) { await show("maintenance", { message: site.maintenance.message }); return; }
+  if (user && locked() && !["support", "ticket", "privacy", "terms", "status"].includes(page)) {
+    if (await show("sanctioned", mod.noticeData(sanction))) $("#sbye").onclick = () => signOut(auth).then(() => location.hash = "#/");
+    return;
+  }
   const GATE = { sous: ["sous", "Sous"], fridge: ["fridge", "What can I cook?"], cook: ["cook", "Cook mode"], news: ["newsroom", "The Newsroom"], s: ["sharing", "Recipe sharing"] };
   if (GATE[page] && !on(GATE[page][0]) && !isStaff) { await show("unavailable", { what: GATE[page][1] }); return; }
   const guarded = ["dashboard", "add", "recipe", "edit", "collections", "pantry", "shopping", "settings", "ticket", "staff", "sous", "cook", "fridge"];
@@ -528,9 +541,11 @@ async function settings() {
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const stashSeed = o => { try { sessionStorage.setItem("garde.seed", btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")); } catch {} };
-const ctx = { have: () => have || [], can, setPrefs: p => { prefs = { ...prefs, ...p }; }, notifyStaff, db, app, $, esc, toast, load, col, lsGet, lsSet, importUrl, show, fill, view, faqItems, stashSeed, refreshBanner: loadBanner,
+const ctx = { have: () => have || [], can, canStrict, setPrefs: p => { prefs = { ...prefs, ...p }; }, notifyStaff, db, app, $, esc, toast, load, col, lsGet, lsSet, importUrl, show, fill, view, faqItems, stashSeed, refreshBanner: loadBanner,
   invalidate: () => { recipes = null; }, setUnsub: f => { unsub = f; },
   get FREE_LIMIT() { return site.freeLimit; }, get site() { return site; }, get prefs() { return prefs; }, get smart() { return !!IMPORT_PROXY; }, get user() { return user; }, get isStaff() { return isStaff; }, get isAdmin() { return isAdmin; }, get isReserve() { return isReserve; } };
+const mod = mountMod(ctx);
+ctx.modSanctions = mod.sanctions; ctx.modReports = mod.reports; ctx.modAudit = mod.activity; ctx.mod = mod;
 const P = mountSupport(ctx), S = mountSous(ctx), C = mountCook(ctx), X = mountExtras(ctx), ST = mountStatus(ctx), N = mountNews(ctx);
 ctx.statusAdmin = ST.admin; ctx.newsAdmin = N.admin;
 const SE = mountSettings(ctx); ctx.settingsAdmin = SE.admin; ctx.settingsMe = SE.mine;
