@@ -1,7 +1,52 @@
 {{> staff#head}}
-<div class="panel glass"><h3>Announcement banner</h3><p class="meta">Shown at the top of every page for all visitors.</p>
+<p class="lead">Site-wide settings. Only admins can change these, and changes apply to everyone within seconds.</p>
+<div class="bar jumpbar"><button class="chip" data-jump="sec-general">General</button><button class="chip" data-jump="sec-features">Features</button><button class="chip" data-jump="sec-access">Access</button><button class="chip" data-jump="sec-reserve">Reserve</button><button class="chip" data-jump="sec-support">Support</button><button class="chip" data-jump="sec-news">Newsroom</button><button class="chip" data-jump="sec-notify">Notices and email</button><button class="chip" data-jump="sec-data">Data</button></div>
+
+<div class="panel glass" id="sec-general"><h3>General</h3><p class="meta">The name and colour visitors see.</p>
+  <div class="two"><div><label for="gnm" style="margin-top:0">Site name</label><input id="gnm" value="{{siteName}}" maxlength="40"></div>
+    <div><label for="gem" style="margin-top:0">Contact email (shown in the footer)</label><input id="gem" type="email" value="{{contactEmail}}" placeholder="hello@yourdomain.com"></div></div>
+  <label for="acct">Accent colour</label><div class="row nowrap"><input id="acc" type="color" value="{{accent}}" style="width:64px;padding:4px;height:46px"><input id="acct" value="{{accent}}" maxlength="7" style="max-width:140px" aria-label="Colour code"><span class="meta">Used for buttons, links and highlights.</span></div>
+  <div class="row" style="margin-top:22px"><button class="btn main" id="gsave">Save general</button></div></div>
+
+<div class="panel glass" id="sec-features"><h3>Features</h3><p class="meta">Switch a feature off for everyone while you fix something, or to keep it for later. Staff can still open switched-off features to test them.</p>
+  <div class="featlist">{{#each features}}<label class="chk featrow"><input type="checkbox" data-feat="{{k}}"{{#if on}} checked{{/if}}><span><b>{{label}}</b><small class="meta">{{desc}}</small></span></label>{{/each}}</div>
+  <div class="row" style="margin-top:22px"><button class="btn main" id="fsave">Save features</button></div></div>
+
+<div class="panel glass" id="sec-access"><h3>Access</h3><p class="meta">Maintenance mode shows everyone except staff a "back soon" page. The Status page, sign-in, Privacy and Terms stay available.</p>
+  <label class="chk" style="margin-top:12px"><input type="checkbox" id="mon"{{#if maintOn}} checked{{/if}}> Maintenance mode is on</label>
+  <label for="mmsg">Message shown during maintenance</label><textarea id="mmsg" style="min-height:80px" maxlength="300">{{maintMsg}}</textarea>
+  <label class="chk" style="margin-top:18px"><input type="checkbox" id="sgn"{{#if signupsOn}} checked{{/if}}> Allow brand-new people to create accounts</label>
+  <p class="meta" style="margin-top:8px">When sign-ups are off, new people are signed straight back out. To block account creation completely, also turn off Google sign-in in the Firebase console.</p>
+  <div class="row" style="margin-top:22px"><button class="btn main" id="asave">Save access</button></div></div>
+
+<div class="panel glass" id="sec-reserve"><h3>Reserve and limits</h3>
+  <div class="two"><div><label for="rlim" style="margin-top:0">Free recipe limit</label><input id="rlim" type="number" min="1" max="100000" value="{{freeLimit}}"><small class="meta">Checked in the browser, so it's a guide rather than a hard wall.</small></div>
+    <div><label for="rpr" style="margin-top:0">Reserve price shown to visitors</label><input id="rpr" value="{{reservePrice}}" maxlength="30"><small class="meta">The Privacy and Terms pages have their own wording.</small></div></div>
+  <label for="rgm">Default length when granting Reserve</label><select id="rgm" style="max-width:260px">{{#each grantOpts}}<option value="{{v}}"{{#if on}} selected{{/if}}>{{label}}</option>{{/each}}</select>
+  <label class="chk" style="margin-top:18px"><input type="checkbox" id="rreq"{{#if reserveRequests}} checked{{/if}}> Show the "Request access" button on the Reserve page</label>
+  <div class="row" style="margin-top:22px"><button class="btn main" id="rsave">Save Reserve</button></div></div>
+
+<div class="panel glass" id="sec-support"><h3>Support</h3>
+  <label for="seta" style="margin-top:0">Reply-time message (shown to customers)</label><input id="seta" value="{{eta}}" maxlength="200">
+  <label for="sres">Message for Reserve members</label><input id="sres" value="{{reserveEta}}" maxlength="200">
+  <label for="scat">Ticket topics (one per line)</label><textarea id="scat" style="min-height:140px">{{cats}}</textarea>
+  <div class="two"><div><label for="smax">Most open tickets per person (0 = no limit)</label><input id="smax" type="number" min="0" value="{{maxOpen}}"></div>
+    <div><label for="ssla">Mark a ticket overdue after (hours without a reply)</label><input id="ssla" type="number" min="1" value="{{slaHours}}"></div></div>
+  <div class="row" style="margin-top:22px"><button class="btn main" id="ssave">Save support</button></div></div>
+
+<div class="panel glass" id="sec-news"><h3>Newsroom defaults</h3><p class="meta">Pre-filled when you write a new article, and used on every press release.</p>
+  <div class="two"><div><label for="nau" style="margin-top:0">Default author</label><input id="nau" value="{{newsAuthor}}" placeholder="Jonny"></div><div><label for="nco" style="margin-top:0">Default media contact</label><input id="nco" value="{{newsContact}}" placeholder="press@yourdomain.com"></div></div>
+  <label for="nbo">"About" paragraph at the end of press releases</label><textarea id="nbo" style="min-height:110px" placeholder="Leave empty to use the standard paragraph about Garde.">{{boiler}}</textarea>
+  <div class="row" style="margin-top:22px"><button class="btn main" id="nsave">Save newsroom</button></div></div>
+
+<div class="panel glass" id="sec-notify"><h3>Announcement banner</h3><p class="meta">Shown at the top of every page for all visitors.</p>
   <label for="bt">Message</label><input id="bt" maxlength="200" placeholder="Sous now has a weekly planner!"><label class="chk" style="margin-top:18px"><input type="checkbox" id="bo"> Show the banner</label>
-  <div class="row" style="margin-top:22px"><button class="btn main" id="bs">Publish</button></div></div>
+  <div class="row" style="margin-top:22px"><button class="btn main" id="bs">Publish banner</button></div></div>
 <div class="panel glass"><h3>Email customers when we reply</h3><p class="meta">Adds a message to the <code>mail</code> collection each time staff reply to a ticket. Nothing is sent until you install the "Trigger Email from Firestore" extension in Firebase (it needs the Blaze plan) and connect an email service.</p>
   <label class="chk" style="margin-top:18px"><input type="checkbox" id="eo"> Queue reply emails</label>
   <div class="row" style="margin-top:22px"><button class="btn main" id="es">Save</button></div></div>
+
+<div class="panel glass" id="sec-data"><h3>Data</h3><p class="meta">Download spreadsheets (CSV) of your records. They contain people's names and emails, so keep them safe.</p>
+  <div class="row" style="margin-top:14px"><button class="btn" id="xmem">Members</button><button class="btn" id="xtik">Tickets</button><button class="btn" id="xaud">Activity log</button></div>
+  <p class="meta" style="margin-top:22px">The activity log records who granted Reserve, closed tickets, changed settings and so on.</p>
+  <div class="row" style="margin-top:8px"><button class="btn danger" id="caud">Clear activity log</button></div></div>

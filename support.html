@@ -1,9 +1,9 @@
-<h1 class="pg">Support</h1><p class="lead">Tell us what's going on and our team will reply in your ticket. Something not working for everyone? Check the <a href="#/status">status page</a> first.{{#if reserve}} As a Reserve member, your tickets go to the front of the line.{{/if}}</p>
-<div class="detail"><div class="panel glass"><h3>New ticket</h3>
+<h1 class="pg">Support</h1><p class="lead">Tell us what's going on and our team will reply in your ticket. Something not working for everyone? Check the <a href="#/status">status page</a> first.{{#if reserve}} As a Reserve member, your tickets go to the front of the line.{{/if}} {{eta}}</p>
+<div class="detail">{{#unless ticketsOpen}}<div class="panel glass"><h3>New tickets are paused</h3><p class="meta">We're not taking new tickets right now. Your existing tickets still work, and the <a href="#/status">status page</a> has the latest.</p></div>{{else}}<div class="panel glass"><h3>New ticket</h3>
   <label for="cat">Topic</label><select id="cat">{{#each cats}}<option>{{.}}</option>{{/each}}</select>
   <label for="sub">Subject</label><input id="sub" maxlength="120" autocomplete="off"><div id="sg"></div>
   <label for="msg">Message</label><textarea id="msg" maxlength="4000"></textarea>
-  <div class="row" style="margin-top:24px"><button class="btn main" id="send">Send ticket</button></div></div>
+  <div class="row" style="margin-top:24px"><button class="btn main" id="send">Send ticket</button></div></div>{{/unless}}
   <div><h3 style="margin-bottom:16px">Your tickets</h3><div id="mine"><p class="meta">Loading…</p></div></div></div>
 
 <template id="signin"><div class="center glass"><h2>Support</h2><p>Sign in to open a ticket and follow replies from our team.</p><a class="btn main" href="#/login">Sign in</a></div></template>

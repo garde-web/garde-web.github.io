@@ -13,7 +13,7 @@ import { mountSupport } from "./support.js";
 import { mountSous, weekEntries } from "./sous.js";
 import { onAuthStateChanged, signInWithPopup, signOut, reauthenticateWithPopup, deleteUser } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { collection, addDoc, doc, getDoc, getDocs, updateDoc, deleteDoc, query, orderBy, where, onSnapshot, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-const { auth, db, provider } = fb, IMPORT_PROXY = fb.IMPORT_PROXY || ""; // IMPORT_PROXY is optional in firebase-config.js
+const { auth, db, provider } = fb, IMPORT_PROXY = (u => u && !/^https?:\/\//i.test(u) ? "https://" + u : u)((fb.IMPORT_PROXY || "").trim()); // IMPORT_PROXY is optional in firebase-config.js
 
 // A recipe link shared from a phone to the installed app arrives as ?url=... (see share_target in manifest.webmanifest)
 try {

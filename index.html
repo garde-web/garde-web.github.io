@@ -1,12 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-KZFHBFF4"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Garde – all your recipes, one place</title>
@@ -42,7 +36,7 @@ addEventListener("error", e => {
 <script>
 // If the app can't load, find out exactly which files are missing.
 async function gardeDiag() {
-  const need = ["app.js", "tpl.js", "support.js", "sous.js", "cook.js", "extras.js", "photos.js", "status.js", "news.js", "extract.js", "library.js", "scale.js", "firebase-config.js"];
+  const need = ["app.js", "tpl.js", "support.js", "sous.js", "cook.js", "extras.js", "photos.js", "status.js", "news.js", "settings.js", "extract.js", "library.js", "scale.js", "firebase-config.js"];
   const missing = (await Promise.all(need.map(f => fetch(f, { cache: "no-cache" }).then(r => r.ok ? null : f).catch(() => f)))).filter(Boolean);
   const box = document.createElement("div"); box.style.cssText = "max-width:560px;margin:10vh auto;text-align:center;line-height:1.6";
   const h = document.createElement("h2"), p = document.createElement("p"); p.style.color = "#6b645c";

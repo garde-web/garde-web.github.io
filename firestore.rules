@@ -1,0 +1,110 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isStaff() { return signedIn() && exists(/databases/$(db)/documents/staff/$(request.auth.uid)); }
+    // Set role to "admin" on your own document in the staff collection to manage the team, banner and email settings.
+    function isAdmin() { return isStaff() && get(/databases/$(db)/documents/staff/$(request.auth.uid)).data.get('role', '') == 'admin'; }
+    function reserveOk(uid) {
+      return exists(/databases/$(db)/documents/reserve/$(uid))
+        && (get(/databases/$(db)/documents/reserve/$(uid)).data.get('until', 0) == 0
+            || get(/databases/$(db)/documents/reserve/$(uid)).data.until > request.time.toMillis());
+    }
+    // What a staff member may do. Admins can do everything; others can do everything unless an admin turned a permission off.
+    function perm(p) { return isAdmin() || (isStaff() && get(/databases/$(db)/documents/staff/$(request.auth.uid)).data.get('perms', {}).get(p, true) == true); }
+    function ticketOwner(id) { return get(/databases/$(db)/documents/tickets/$(id)).data.uid == request.auth.uid; }
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // Everything under a user is private to that user. Plans and templates are Reserve features.
+    match /users/{uid}/recipes/{id} { allow read, write: if owner(uid); }
+    match /users/{uid}/photos/{id} { allow read, write: if owner(uid); }
+    match /users/{uid}/meta/{id} { allow read, write: if owner(uid); }
+    match /users/{uid}/plans/{id} { allow read: if owner(uid); allow write: if owner(uid) && reserveOk(uid); }
+    match /users/{uid}/templates/{id} { allow read: if owner(uid); allow write: if owner(uid) && reserveOk(uid); }
+
+    // Recipes someone chose to share. Anyone with the link can read; only the owner can write.
+    match /shared/{id} {
+      allow read: if true;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /profiles/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isStaff());
+      allow create, update: if owner(uid) && request.resource.data.keys().hasOnly(['name', 'email', 'photo', 'lastSeen', 'since']);
+      allow delete: if owner(uid);
+    }
+
+    // Staff documents: created in the console, or by admins from the Members tab.
+    match /staff/{uid} {
+      allow read: if isStaff() || owner(uid);
+      allow write: if isAdmin();
+    }
+
+    // Reserve membership. until = 0 means no end date, otherwise an expiry in milliseconds.
+    match /reserve/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isStaff());
+      allow write: if perm('reserve');
+    }
+
+    // Sous recipe library: Reserve members read, staff manage.
+    match /library/{id} {
+      allow read: if isStaff() || (signedIn() && reserveOk(request.auth.uid));
+      allow write: if perm('library');
+    }
+
+    match /tickets/{id} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || perm('tickets'));
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'open'
+        && (request.resource.data.priority == false || reserveOk(request.auth.uid));
+      allow update: if perm('tickets') || (signedIn() && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'lastFrom', 'unread', 'rating']));
+
+      match /messages/{mid} {
+        allow read: if signedIn() && (ticketOwner(id) || perm('tickets'));
+        allow create: if signedIn() && (
+          (request.resource.data.from == 'user' && ticketOwner(id) && request.resource.data.uid == request.auth.uid) ||
+          (request.resource.data.from == 'staff' && perm('tickets')));
+      }
+      match /notes/{nid} { allow read, create, delete: if perm('tickets'); }
+    }
+
+    // Newsroom: published articles are public, drafts and all writing are admin-only
+    match /news/{id} {
+      allow read: if isAdmin() || resource.data.status == 'published';
+      allow write: if isAdmin();
+    }
+    match /newsMedia/{id} { allow read: if true; allow write: if isAdmin(); }
+
+    // Public status page: anyone can read, only admins can change
+    match /status/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /incidents/{id} { allow read: if true; allow write: if isAdmin(); }
+
+    // Each staff member's own preferences (signature, alerts)
+    match /staffPrefs/{uid} { allow read, write: if owner(uid) && isStaff(); }
+
+    match /macros/{id} { allow read, write: if perm('replies'); }
+    match /audit/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff() && request.resource.data.by == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
+    // Automatic problem reports from signed-in browsers
+    match /errors/{id} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid && request.resource.data.keys().hasOnly(['at', 'uid', 'message', 'stack', 'url', 'ua']);
+      allow read, delete: if perm('errors');
+    }
+
+    // Queue read by the "Trigger Email from Firestore" extension (optional)
+    match /mail/{id} { allow create: if isStaff(); }
+
+    match /config/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

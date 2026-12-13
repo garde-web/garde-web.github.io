@@ -1,8 +1,8 @@
-<section class="band" style="margin-top:0"><div><span class="badge" style="background:#fff;color:#17493a">$9.99 / MONTH</span><h1 style="margin:18px 0 .3em">Garde Reserve</h1><p class="lead" style="color:#bdbdbd">For people who cook a lot and want their recipe collection to keep up. Plan the week, never wonder what to make, and keep every recipe you find.</p>
+<section class="band" style="margin-top:0"><div><span class="badge" style="background:#fff;color:#17493a">{{price}}</span><h1 style="margin:18px 0 .3em">Garde Reserve</h1><p class="lead" style="color:#bdbdbd">For people who cook a lot and want their recipe collection to keep up. Plan the week, never wonder what to make, and keep every recipe you find.</p>
   <div class="row" id="cta">
     {{#if signedOut}}<a class="btn main big" href="#/login">Sign in to request access</a>
     {{else}}{{#if member}}<span class="badge" style="background:#fff;color:#17493a">YOU'RE A RESERVE MEMBER</span><a class="btn" href="#/sous">Open Sous</a><a class="btn" href="#/support">Priority support</a>
-    {{else}}<button class="btn main big" id="req">Request access</button>{{/if}}{{/if}}
+    {{else}}{{#if requestsOpen}}<button class="btn main big" id="req">Request access</button>{{else}}<span class="meta" style="color:#bdbdbd">Reserve isn't open for new members right now. Check back soon.</span>{{/if}}{{/if}}{{/if}}
   </div></div>
   <ul><li>Unlimited recipes</li><li>Sous weekly meal planner</li><li>What can I cook?</li>{{#if smart}}<li>Smart photo scanning</li>{{/if}}<li>Priority support</li></ul></section>
 
@@ -47,4 +47,4 @@
 </div></section>
 
 <section class="cta glass"><h2>Ready to plan your week?</h2><p>Request access and we'll have you set up shortly.</p>
-  {{#if signedOut}}<a class="btn main big" href="#/login">Sign in to request access</a>{{else}}{{#if member}}<a class="btn main big" href="#/sous">Open Sous</a>{{else}}<a class="btn main big" href="#/reserve" id="req2">Request access above</a>{{/if}}{{/if}}</section>
+  {{#if signedOut}}<a class="btn main big" href="#/login">Sign in to request access</a>{{else}}{{#if member}}<a class="btn main big" href="#/sous">Open Sous</a>{{else}}{{#if requestsOpen}}<a class="btn main big" href="#/reserve" id="req2">Request access above</a>{{/if}}{{/if}}{{/if}}</section>

@@ -1,7 +1,7 @@
 <div class="detail">
   <div id="coverbox" class="wide"></div>
   <div class="hdr"><div><h2>{{title}}</h2><p class="meta">{{meta}}{{#if source}} · <a href="{{source}}" target="_blank" rel="noopener noreferrer">Original</a>{{/if}}</p></div>
-    <div class="row noprint"><a class="btn main" href="#/cook/{{id}}">Cook</a><button class="btn" id="fv">{{#if favorite}}★ Favorited{{else}}☆ Favorite{{/if}}</button><button class="btn" id="pn"></button><a class="btn" href="#/edit/{{id}}">Edit</a><button class="btn" id="sh">Share</button><button class="btn" id="pr">Print</button><button class="btn danger" id="del">Delete</button></div></div>
+    <div class="row noprint">{{#if canCook}}<a class="btn main" href="#/cook/{{id}}">Cook</a>{{/if}}<button class="btn" id="fv">{{#if favorite}}★ Favorited{{else}}☆ Favorite{{/if}}</button><button class="btn" id="pn"></button><a class="btn" href="#/edit/{{id}}">Edit</a>{{#if canShare}}<button class="btn" id="sh">Share</button>{{/if}}<button class="btn" id="pr">Print</button><button class="btn danger" id="del">Delete</button></div></div>
   <div class="wide panel glass track noprint"><div class="row"><button class="btn" id="made">I made this</button><span class="meta" id="madeinfo">{{madeInfo}}</span><span class="stars" role="group" aria-label="Your rating" style="margin-left:auto">{{#each stars}}<button class="star{{#if on}} on{{/if}}" data-star="{{n}}" aria-label="{{n}} star{{#if plural}}s{{/if}}">★</button>{{/each}}</span></div></div>
   <div id="sharebox" class="wide"></div>
   <div class="panel glass"><div class="row" style="justify-content:space-between"><h3>Ingredients</h3>

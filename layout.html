@@ -1,10 +1,10 @@
 <!-- The navigation bar and footer. Edit links and labels here. -->
 <template id="nav">
-<a class="logo" href="#/">Garde</a>
+<a class="logo" href="#/">{{site}}</a>
 {{#if authed}}
 <a class="l" href="#/dashboard"{{#if on.dashboard}} aria-current="page"{{/if}}>Recipes</a>
 <a class="l" href="#/collections"{{#if on.collections}} aria-current="page"{{/if}}>Collections</a>
-<a class="l" href="#/sous"{{#if on.sous}} aria-current="page"{{/if}}>Sous</a>
+{{#if f.sous}}<a class="l" href="#/sous"{{#if on.sous}} aria-current="page"{{/if}}>Sous</a>{{/if}}
 <a class="l" href="#/pantry"{{#if on.pantry}} aria-current="page"{{/if}}>Pantry</a>
 <a class="l" href="#/add"{{#if on.add}} aria-current="page"{{/if}}>Add</a>
 <a class="l" href="#/support"{{#if on.support}} aria-current="page"{{/if}}>Support{{#if supportBadge}}<span class="navbadge">{{supportBadge}}</span>{{/if}}</a>
@@ -15,7 +15,7 @@
 {{else}}
 <a class="l" href="#/"{{#if on.home}} aria-current="page"{{/if}}>Home</a>
 <a class="l hide" href="#/features"{{#if on.features}} aria-current="page"{{/if}}>Features</a>
-<a class="l hide" href="#/news"{{#if on.news}} aria-current="page"{{/if}}>Newsroom</a>
+{{#if f.newsroom}}<a class="l hide" href="#/news"{{#if on.news}} aria-current="page"{{/if}}>Newsroom</a>{{/if}}
 <a class="l hide" href="#/reserve"{{#if on.reserve}} aria-current="page"{{/if}}>Reserve</a>
 <a class="l hide" href="#/support"{{#if on.support}} aria-current="page"{{/if}}>Support</a>
 <a class="l hide" href="#/about"{{#if on.about}} aria-current="page"{{/if}}>About</a>
@@ -24,8 +24,8 @@
 </template>
 
 <template id="footer">
-<div class="foot glass"><div><a class="logo" href="#/">Garde</a><p>Your recipes, all in one place.</p></div>
-<nav aria-label="Footer"><a href="#/features">Features</a><a href="#/reserve">Garde Reserve</a><a href="#/support">Support</a><a href="#/news">Newsroom</a><a href="#/status">Status</a><a href="#/about">About &amp; FAQ</a><a href="#/privacy">Privacy</a><a href="#/terms">Terms</a><a href="#/login">Sign in</a></nav></div>
+<div class="foot glass"><div><a class="logo" href="#/">{{site}}</a><p>Your recipes, all in one place.</p>{{#if contact}}<p><a href="mailto:{{contact}}">{{contact}}</a></p>{{/if}}</div>
+<nav aria-label="Footer"><a href="#/features">Features</a><a href="#/reserve">Garde Reserve</a><a href="#/support">Support</a>{{#if f.newsroom}}<a href="#/news">Newsroom</a>{{/if}}<a href="#/status">Status</a><a href="#/about">About &amp; FAQ</a><a href="#/privacy">Privacy</a><a href="#/terms">Terms</a><a href="#/login">Sign in</a></nav></div>
 </template>
 
 <template id="statusbar">{{#if text}}<a class="banner warn" href="#/status">{{text}} <u>View status</u></a>{{/if}}</template>

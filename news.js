@@ -60,7 +60,7 @@ export function mountNews(ctx) {
     let cover = n.coverUrl || n.thumb || "";
     if (n.hasMedia) { try { const m = await getDoc(doc(db, "newsMedia", slug)); if (m.exists() && m.data().full) cover = m.data().full; } catch (e) {} }
     let more = []; try { more = (await getDocs(query(collection(db, "news"), where("status", "==", "published")))).docs.map(d => ({ id: d.id, ...d.data() })).filter(x => x.id !== slug).sort((a, b) => (b.published || 0) - (a.published || 0)).slice(0, 3).map(card); } catch (e) {}
-    const ok = await show("article", { title: n.title, type: n.type, typeLabel: TYPES[n.type] || "Article", press: n.type === "press", date: day(n.published), author: n.author || "", summary: n.summary || "", contact: n.contact || "", draft: n.status !== "published", cover, body: md(n.body), more });
+    const ok = await show("article", { title: n.title, type: n.type, typeLabel: TYPES[n.type] || "Article", press: n.type === "press", date: day(n.published), author: n.author || "", summary: n.summary || "", contact: n.contact || ctx.site.news.contact || "", site: ctx.site.siteName, boiler: ctx.site.news.boilerplate || `${ctx.site.siteName} is a recipe-keeping website. It lets people save recipes from any website or from a photo of a recipe card, then scale them, cook from them step by step and turn them into a shopping list, all in one place.`, draft: n.status !== "published", cover, body: md(n.body), more });
     if (!ok) return;
     const old = document.title; document.title = `${n.title} – Garde Newsroom`;
     ctx.setUnsub(() => { document.title = old; });
@@ -78,7 +78,7 @@ export function mountNews(ctx) {
       if (!ed) {
         const ok = await show("staff-newsroom#list", { tabs, items: items.map(n => ({ id: n.id, title: n.title, typeLabel: TYPES[n.type] || "Article", status: n.status, statusLabel: n.status === "published" ? "Published" : "Draft", date: day(n.published || n.updated), featured: !!n.featured })) });
         if (!ok) return;
-        $("#nnew").onclick = () => { ed = { isNew: true, type: "article", title: "", slug: "", summary: "", body: "", author: ctx.user.displayName || "", contact: "", featured: false, status: "draft", published: 0 }; cover = { thumb: "", full: "", url: "" }; slugTouched = false; draw(); };
+        $("#nnew").onclick = () => { ed = { isNew: true, type: "article", title: "", slug: "", summary: "", body: "", author: ctx.site.news.author || ctx.user.displayName || "", contact: ctx.site.news.contact || "", featured: false, status: "draft", published: 0 }; cover = { thumb: "", full: "", url: "" }; slugTouched = false; draw(); };
         app.querySelectorAll("[data-e]").forEach(b => b.onclick = async () => {
           const n = items.find(x => x.id === b.dataset.e); ed = { ...n, slug: n.id }; slugTouched = true; cover = { thumb: n.thumb || "", full: "", url: n.coverUrl || "" };
           if (n.hasMedia) { try { const m = await getDoc(doc(db, "newsMedia", n.id)); if (m.exists()) cover.full = m.data().full || ""; } catch (e) {} }
