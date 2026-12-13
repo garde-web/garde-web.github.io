@@ -6,8 +6,9 @@ import { resizeImage, thumbOf } from "./photos.js";
 import { mountCook } from "./cook.js";
 import { mountExtras } from "./extras.js";
 import { mountStatus } from "./status.js";
+import { mergeSite, mountSettings } from "./settings.js";
 import { mountNews } from "./news.js";
-import { extractRecipe, bookmarklet, recipeTools } from "./extract.js";
+import { extractRecipe, bookmarklet, recipeTools, cleanHtml } from "./extract.js";
 import { mountSupport } from "./support.js";
 import { mountSous, weekEntries } from "./sous.js";
 import { onAuthStateChanged, signInWithPopup, signOut, reauthenticateWithPopup, deleteUser } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -24,26 +25,52 @@ const $ = (s, r = document) => r.querySelector(s);
 const lines = s => String(s || "").split("\n").map(x => x.trim()).filter(Boolean);
 const app = $("#app");
 const show = (spec, data) => fill(app, spec, data);
-let user = null, ready = false, recipes = null, isStaff = false, isAdmin = false, isReserve = false, unsub = null;
+let user = null, ready = false, recipes = null, isStaff = false, isAdmin = false, isReserve = false, unsub = null, site = mergeSite(null), prefs = { autoAssign: true }, perms = {}, knownOpen = null;
 const badges = { support: 0, staff: 0 };
-const FREE_LIMIT = 50;
+const on = f => site.features[f] !== false;        // is a feature switched on for everyone?
+const can = p => isAdmin || perms[p] !== false;    // may this staff member do this?
 
 const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 2600); };
 const col = () => collection(db, "users", user.uid, "recipes");
+
+// ---- Site-wide settings (Staff > Settings). Public, live, applied to everyone ----
+let firstSite; const siteReady = new Promise(res => { firstSite = res; setTimeout(res, 1500); });
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const hex = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+function applySite() {
+  const st = document.documentElement.style, a = site.accent;
+  st.setProperty("--accent", a); st.setProperty("--accent-dark", hex(rgb(a).map(v => v * 0.82))); st.setProperty("--tint", hex(rgb(a).map(v => v + (255 - v) * 0.93)));
+  if (!/ – /.test(document.title) || document.title.startsWith(site.siteName) || true) document.title = `${site.siteName} – all your recipes, one place`;
+}
+onSnapshot(doc(db, "config", "site"), s => { site = mergeSite(s.exists() ? s.data() : null); applySite(); firstSite(); if (ready) { nav(); } }, () => firstSite());
+applySite();
+
+// Sound and desktop alert for staff when a new ticket arrives
+function notifyStaff(t) {
+  if (prefs.sound || t.test) { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 660; g.gain.value = 0.15; o.start(); setTimeout(() => { o.stop(); a.close(); }, 450); } catch (e) {} }
+  if ((prefs.desktop || t.test) && "Notification" in window && Notification.permission === "granted") { try { new Notification(t.test ? "Garde test" : "New support ticket", { body: t.subject }); } catch (e) {} }
+  toast(t.test ? "Test alert sent" : "New ticket: " + t.subject);
+}
 
 let stopReserve = null, stopBadges = null;
 const reserveOn = d => d.exists() && !(d.data().until > 0 && d.data().until < Date.now());
 onAuthStateChanged(auth, async u => {
   stopReserve?.(); stopBadges?.(); stopReserve = stopBadges = null;
-  user = u; isStaff = isAdmin = isReserve = false; recipes = null; have = null; badges.support = badges.staff = 0;
+  user = u; isStaff = isAdmin = isReserve = false; perms = {}; prefs = { autoAssign: true }; recipes = null; have = null; knownOpen = null; badges.support = badges.staff = 0;
   if (u) {
-    getDoc(doc(db, "profiles", u.uid)).then(p => setDoc(doc(db, "profiles", u.uid), { name: u.displayName || "", email: u.email || "", photo: u.photoURL || "", lastSeen: serverTimestamp(), ...(p.exists() ? {} : { since: serverTimestamp() }) }, { merge: true })).catch(() => {});
-    const [a, b] = await Promise.all([getDoc(doc(db, "staff", u.uid)).catch(() => null), getDoc(doc(db, "reserve", u.uid)).catch(() => null)]);
-    isStaff = !!a?.exists(); isAdmin = isStaff && a.data().role === "admin"; isReserve = !!b && reserveOn(b);
+    await siteReady;
+    const [pd, a, b, pf] = await Promise.all([getDoc(doc(db, "profiles", u.uid)).catch(() => null), getDoc(doc(db, "staff", u.uid)).catch(() => null), getDoc(doc(db, "reserve", u.uid)).catch(() => null), getDoc(doc(db, "staffPrefs", u.uid)).catch(() => null)]);
+    isStaff = !!a?.exists(); isAdmin = isStaff && a.data().role === "admin"; perms = (isStaff && a.data().perms) || {}; isReserve = !!b && reserveOn(b);
+    if (isStaff && pf?.exists()) prefs = { ...prefs, ...pf.data() };
+    // Sign-ups switched off: brand-new people are signed straight back out
+    if (!isStaff && pd && !pd.exists() && site.features.signups === false) { toast("New sign-ups are paused right now."); user = null; ready = true; await signOut(auth).catch(() => {}); route(); return; }
+    setDoc(doc(db, "profiles", u.uid), { name: u.displayName || "", email: u.email || "", photo: u.photoURL || "", lastSeen: serverTimestamp(), ...(pd && pd.exists() ? {} : { since: serverTimestamp() }) }, { merge: true }).catch(() => {});
     stopReserve = onSnapshot(doc(db, "reserve", u.uid), x => { const v = reserveOn(x); if (v !== isReserve) { isReserve = v; if (v) toast("Garde Reserve is now active"); route(); } }, () => {});
-    stopBadges = onSnapshot(isStaff ? collection(db, "tickets") : query(collection(db, "tickets"), where("uid", "==", u.uid)), x => {
-      const ts = x.docs.map(d => d.data());
-      badges.support = ts.filter(t => t.uid === u.uid && t.unread).length; badges.staff = isStaff ? ts.filter(t => t.status === "open" && t.uid !== u.uid).length : 0;
+    const allTickets = isStaff && can("tickets");
+    stopBadges = onSnapshot(allTickets ? collection(db, "tickets") : query(collection(db, "tickets"), where("uid", "==", u.uid)), x => {
+      const ts = x.docs.map(d => ({ id: d.id, ...d.data() }));
+      badges.support = ts.filter(t => t.uid === u.uid && t.unread).length; badges.staff = allTickets ? ts.filter(t => t.status === "open" && t.uid !== u.uid).length : 0;
+      if (allTickets) { const open = ts.filter(t => t.status === "open" && t.uid !== u.uid); if (knownOpen) { const fresh = open.filter(t => !knownOpen.has(t.id)); if (fresh.length) notifyStaff(fresh[0]); } knownOpen = new Set(open.map(t => t.id)); }
       if (ready) nav();
     }, () => {});
   }
@@ -59,8 +86,8 @@ async function login() {
 // ---- Navigation, footer and banner (markup in layout.html) ----
 function nav() {
   const page = (location.hash || "#/").split("/")[1] || "home";
-  fill($("#nav"), "layout#nav", { authed: !!user, staff: isStaff, supportBadge: badges.support, staffBadge: badges.staff, photo: user?.photoURL || "", on: { [page === "ticket" ? "support" : page]: true } }, true);
-  fill($("#foot"), "layout#footer", {}, true);
+  fill($("#nav"), "layout#nav", { site: site.siteName, f: { sous: on("sous"), newsroom: on("newsroom") }, authed: !!user, staff: isStaff, supportBadge: badges.support, staffBadge: badges.staff, photo: user?.photoURL || "", on: { [page === "ticket" ? "support" : page]: true } }, true);
+  fill($("#foot"), "layout#footer", { site: site.siteName, contact: site.contactEmail, f: { newsroom: on("newsroom") } }, true);
 }
 const loadBanner = async () => {
   try { const x = await getDoc(doc(db, "config", "banner")), d = x.exists() ? x.data() : null; fill($("#banner"), "layout#banner", { text: d && d.on ? d.text : "" }, true); } catch {}
@@ -69,15 +96,19 @@ const loadBanner = async () => {
 // ---- Routing ----
 async function route() {
   if (!ready) return;
+  await siteReady;
   nav();
   unsub?.(); unsub = null; document.body.classList.remove("cooking");
   const [, page, id] = (location.hash || "#/").split("/");
   if (page === "import") { try { sessionStorage.setItem("garde.seed", id || ""); } catch {} location.hash = user ? "#/add" : "#/login"; return; }
+  if (site.maintenance.on && !isStaff && !["status", "login", "privacy", "terms"].includes(page)) { await show("maintenance", { message: site.maintenance.message }); return; }
+  const GATE = { sous: ["sous", "Sous"], fridge: ["fridge", "What can I cook?"], cook: ["cook", "Cook mode"], news: ["newsroom", "The Newsroom"], s: ["sharing", "Recipe sharing"] };
+  if (GATE[page] && !on(GATE[page][0]) && !isStaff) { await show("unavailable", { what: GATE[page][1] }); return; }
   const guarded = ["dashboard", "add", "recipe", "edit", "collections", "pantry", "shopping", "settings", "ticket", "staff", "sous", "cook", "fridge"];
   if (guarded.includes(page) && !user) { location.hash = "#/login"; return; }
   if (page === "login" && user) { location.hash = "#/dashboard"; return; }
   const pages = {
-    "": () => show("home", { user: !!user, go: user ? "#/add" : "#/login" }),
+    "": () => show("home", { user: !!user, go: user ? "#/add" : "#/login", price: site.reservePrice }),
     login: loginView, dashboard, add: () => form(), recipe: () => detail(id), edit: () => form(id),
     features: () => show("features"), about: () => show("about"),
     collections, pantry, shopping: pantry, settings,
@@ -127,7 +158,7 @@ async function detail(id) {
   let units = lsGet("garde.units", "original"), cur = lsGet("garde.serv", {})[id] || base, photoData = "";
   const unitList = () => [["original", "Original"], ["metric", "Metric"], ["imperial", "US"]].map(([v, label]) => ({ v, label, on: v === units }));
   const madeInfo = () => r.cooked ? `Made ${r.cooked} time${r.cooked === 1 ? "" : "s"}${r.lastCooked ? " · last on " + new Date(r.lastCooked).toLocaleDateString() : ""}` : "You haven't marked this as made yet.";
-  const ok = await show("recipe", { id, title: r.title, favorite: r.favorite, source: r.source, base, notes: r.notes, units: unitList(), madeInfo: madeInfo(),
+  const ok = await show("recipe", { canShare: on("sharing"), canCook: on("cook"), id, title: r.title, favorite: r.favorite, source: r.source, base, notes: r.notes, units: unitList(), madeInfo: madeInfo(),
     stars: [1, 2, 3, 4, 5].map(n => ({ n, on: n <= (r.rating || 0), plural: n > 1 })), steps: (r.steps || []).map(x => convertText(x, units)),
     meta: [r.time, r.servings && r.servings + " servings", (r.tags || []).join(", ")].filter(Boolean).join(" · ") });
   if (!ok) return;
@@ -161,7 +192,7 @@ async function detail(id) {
     $("#supd").onclick = () => setDoc(doc(db, "shared", r.sharedId), payload()).then(() => toast("Shared copy updated")).catch(() => toast("Couldn't update. Check your Firestore rules."));
     $("#sstop").onclick = async () => { try { await deleteDoc(doc(db, "shared", r.sharedId)); await updateDoc(ref, { sharedId: "" }); r.sharedId = ""; recipes = null; toast("No longer shared"); drawShare(); } catch { toast("Couldn't stop sharing. Try again."); } };
   };
-  $("#sh").onclick = async () => {
+  if ($("#sh")) $("#sh").onclick = async () => {
     if (!r.sharedId) {
       const sid = Array.from(crypto.getRandomValues(new Uint8Array(9)), b => (b % 36).toString(36)).join("");
       try { await setDoc(doc(db, "shared", sid), payload()); await updateDoc(ref, { sharedId: sid }); r.sharedId = sid; recipes = null; } catch { return toast("Couldn't share. Check your Firestore rules."); }
@@ -236,16 +267,50 @@ function fromText(md, url) {
   return { ...p, title: txt(title.split(/\s[|–-]\s/)[0]) || p.title, source: url, image: img || "", how: "text" };
 }
 
-const HOW_RANK = { structured: 3, plugin: 2, layout: 1, text: 0 };
+// Free AI reader (see worker.js). Our helper opens the page, throws away ads, life stories, comments and download links, and has an AI copy out
+// only the recipe. Every line is checked against the page on the server, then cleaned again here with the same rules as every other import.
+async function aiRead(url, getHtml) {
+  if (!IMPORT_PROXY || !auth.currentUser) throw new Error("ai-off");
+  const token = await auth.currentUser.getIdToken();
+  const ask = async body => {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 45000);
+    try {
+      const r = await fetch(IMPORT_PROXY, { method: "POST", signal: c.signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw Object.assign(new Error(j.error || "ai"), { code: j.code });
+      return j;
+    } finally { clearTimeout(t); }
+  };
+  let j;
+  try { j = await ask({ url }); }
+  catch (e) { if (e.code !== "fetch") throw e; j = await ask({ url, html: await getHtml() }); }   // the site blocked our helper, so send the page our browser got through a proxy
+  const ingredients = TOOLS.cleanIngredients(j.ingredients || []), steps = TOOLS.cleanSteps(j.steps || []);
+  if (ingredients.length < 2 || !steps.length) throw new Error("ai-empty");
+  const str = (x, n) => typeof x === "string" ? x.slice(0, n) : "";
+  return { title: txt(str(j.title, 200)), servings: str(j.servings, 6).replace(/\D/g, ""), time: str(j.time, 40), image: absUrl(str(j.image, 800), url), ingredients, steps, tags: (j.tags || []).filter(t => typeof t === "string").slice(0, 4), source: url, how: "ai" };
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const HOW_RANK = { structured: 5, ai: 4, plugin: 3, text: 2, layout: 1 };   // "text" (junk-stripped page text) beats "layout" (guessing from headings in the raw page)
 async function importUrl(url) {
-  let seen = ""; const cands = [];
+  let seen = "", done = false, gotHtml; const cands = [], seenP = new Promise(r => { gotHtml = r; });
   // Structured recipe data is the most trustworthy, so it wins immediately. Anything weaker is kept, and the best one is used if nothing better arrives.
-  const judge = r => { cands.push(r); return r.how === "structured" ? r : Promise.reject(); };
-  const fromPage = h => { seen ||= h; const r = extractRecipe(new DOMParser().parseFromString(h, "text/html"), url); return r ? judge(r) : Promise.reject(); };
+  const judge = r => { cands.push(r); if (r.how === "structured") { done = true; return r; } return Promise.reject(); };
+  const fromPage = h => {
+    if (!seen) gotHtml(h); seen ||= h;
+    const r = extractRecipe(new DOMParser().parseFromString(h, "text/html"), url);
+    // Weakest local reader: strip the junk from the page text, then look for the Ingredients / Instructions headings in what is left
+    try { const c = cleanHtml(h), p = parseText(c.text); if (p.ingredients.length > 1 && p.steps.length) cands.push({ ...p, title: txt(c.title.split(/\s[|–-]\s/)[0]) || p.title, image: absUrl(c.image, url), source: url, how: "text" }); } catch {}
+    return r ? judge(r) : Promise.reject();
+  };
   const html = PROXIES.map(p => grab(p(url)).then(fromPage));
   // The text-reader fallback only starts if the page routes are slow or have all failed
   const reader = Promise.race([new Promise(r => setTimeout(r, 3500)), Promise.allSettled(html)]).then(() => grab("https://r.jina.ai/" + url, 25000)).then(m => { const r = fromText(m, url); return r ? judge(r) : Promise.reject(); });
-  try { return await Promise.any([...html, reader]); } catch {}
+  // The AI reader starts once the quick routes have either answered or had ~2 seconds, and is skipped if clean recipe data already turned up.
+  // It is the one that copes with pages full of stories, ads and download links.
+  const ai = Promise.race([sleep(2000), Promise.allSettled(html)]).then(() => { if (done) throw new Error("not-needed"); return aiRead(url, () => Promise.race([seenP, sleep(15000).then(() => { throw new Error("no-html"); })])); })
+    .then(async r => { await Promise.race([Promise.allSettled(html), sleep(2500)]); cands.push(r); return r; });
+  try { return await Promise.any([...html, reader, ai]); } catch {}
   if (cands.length) return cands.sort((a, b) => (HOW_RANK[b.how] || 0) - (HOW_RANK[a.how] || 0) || b.steps.length - a.steps.length)[0];
   if (!seen) throw new Error("fetch");
   const dom = new DOMParser().parseFromString(seen, "text/html"), og = k => dom.querySelector(`meta[property="og:${k}"]`)?.content || "";
@@ -254,7 +319,7 @@ async function importUrl(url) {
 
 // A short, honest summary of what an import found, with a warning when it was a best guess
 const importNote = (x, host) => `Imported${host ? " from " + host : ""}: ${x.ingredients.length} ingredients and ${x.steps.length} steps.` +
-  (x.how === "layout" || x.how === "text" ? " This site doesn't publish clean recipe data, so this is a best guess. Please check the steps." : x.steps.length ? " Check the details, then save." : " No steps were found, so add them below.");
+  (x.how === "ai" ? " Garde's AI read the page and kept only the recipe. Check the details, then save." : x.how === "layout" || x.how === "text" ? " This site doesn't publish clean recipe data, so this is a best guess. Please check the steps." : x.steps.length ? " Check the details, then save." : " No steps were found, so add them below.");
 const takeSeed = () => {
   try {
     const v = sessionStorage.getItem("garde.seed"); sessionStorage.removeItem("garde.seed"); if (!v) return null;
@@ -301,7 +366,7 @@ function form(id) {
   const photo = { thumb: "", full: "", scan: "", keepScan: true };
   const render = async (r, msg = "") => {
     const ok = await show("add", { editing: !!id, msg, title: r.title, time: r.time, servings: r.servings, ingredients: r.ingredients.join("\n"), steps: r.steps.join("\n"), tags: r.tags.join(", "), image: r.image, notes: r.notes,
-      smart: isReserve && !!IMPORT_PROXY, dup: id ? null : dupOf(r, existing), preview: photo.full || photo.thumb, hasScan: !!photo.scan, keepScan: photo.keepScan });
+      linkOn: on("linkImport"), photoOn: on("photoScan"), smart: isReserve && !!IMPORT_PROXY, dup: id ? null : dupOf(r, existing), preview: photo.full || photo.thumb, hasScan: !!photo.scan, keepScan: photo.keepScan });
     if (!ok) return;
     const st = m => { const e = $("#st"); if (e) e.textContent = m; };
     const busy = (on, label, p) => { const b = $("#prog"); if (!b) return; b.hidden = !on; $("#pt").textContent = label || ""; b.classList.toggle("ind", p == null); b.querySelector("i").style.width = p == null ? "40%" : Math.round(p * 100) + "%"; };
@@ -317,12 +382,12 @@ function form(id) {
         try { const x = await importUrl(u); busy(false); render(fill(cur(), x), importNote(x)); }
         catch (e) { busy(false); const m = "Some sites block automatic import. Use the Save to Garde button below, or paste the recipe text and Garde will pick out the ingredients and steps."; if (e.partial) render(fill(cur(), e.partial), "I found the title and photo but not the recipe. " + m); else st("Couldn't open that page. " + m); const b = $("#bm"); if (b) b.open = true; }
       };
-      $("#imp").onclick = () => doImport($("#url").value);
-      if (pending) { const u = pending; pending = ""; $("#url").value = u; doImport(u); }
-      $("#url").onkeydown = e => { if (e.key === "Enter") doImport(e.target.value); };
-      $("#bml").href = bookmarklet(location.origin + location.pathname); $("#bml").onclick = e => { e.preventDefault(); toast("Drag this button up to your bookmarks bar"); };
+      if ($("#imp")) $("#imp").onclick = () => doImport($("#url").value);
+      if (pending && $("#url")) { const u = pending; pending = ""; $("#url").value = u; doImport(u); }
+      if ($("#url")) $("#url").onkeydown = e => { if (e.key === "Enter") doImport(e.target.value); };
+      if ($("#bml")) { $("#bml").href = bookmarklet(location.origin + location.pathname); $("#bml").onclick = e => { e.preventDefault(); toast("Drag this button up to your bookmarks bar"); }; }
       $("#pgo").onclick = () => { const t = $("#ptxt").value.trim(); if (t.length < 40) return st("Paste the recipe text first."); const p = parseText(t); if (!p.ingredients.length && !p.steps.length) return st("I couldn't find ingredients or steps in that text. Make sure it includes the ingredient list."); render(fill(cur(), p), "Recipe extracted. Check the details, then save."); };
-      $("#url").onpaste = e => { const t = e.clipboardData.getData("text").trim(); if (/^https?:\/\//i.test(t)) setTimeout(() => doImport(t), 0); };
+      if ($("#url")) $("#url").onpaste = e => { const t = e.clipboardData.getData("text").trim(); if (/^https?:\/\//i.test(t)) setTimeout(() => doImport(t), 0); };
       const doScan = async f => {
         if (!f || !f.type.startsWith("image/")) return st("Choose an image file (JPG or PNG).");
         st(""); busy(true, "Preparing photo…", .03);
@@ -342,8 +407,8 @@ function form(id) {
           else render(fill(cur(), p), "Photo read. Check for small mistakes, then save.");
         } catch { onProg = null; busy(false); st("Couldn't read that photo. Try a sharper, brighter picture."); }
       };
-      $("#scan").onchange = e => doScan(e.target.files[0]);
-      const dz = $("#drop");
+      if ($("#scan")) $("#scan").onchange = e => doScan(e.target.files[0]);
+      const dz = $("#drop") || document.createElement("div");
       dz.ondragover = e => { e.preventDefault(); dz.classList.add("over"); };
       dz.ondragleave = () => dz.classList.remove("over");
       dz.ondrop = e => { e.preventDefault(); dz.classList.remove("over"); doScan(e.dataTransfer.files[0]); };
@@ -359,7 +424,7 @@ function form(id) {
         let rid = id;
         if (id) await updateDoc(doc(db, "users", user.uid, "recipes", id), d);
         else {
-          if (!isReserve && (await load()).length >= FREE_LIMIT) { toast(`Free accounts hold ${FREE_LIMIT} recipes. Garde Reserve removes the limit.`); return; }
+          if (!isReserve && (await load()).length >= site.freeLimit) { toast(`Free accounts hold ${site.freeLimit} recipes. Garde Reserve removes the limit.`); return; }
           rid = (await addDoc(col(), { ...d, favorite: false, createdAt: serverTimestamp() })).id;
         }
         const pref = doc(db, "users", user.uid, "photos", rid);
@@ -463,11 +528,12 @@ async function settings() {
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const stashSeed = o => { try { sessionStorage.setItem("garde.seed", btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")); } catch {} };
-const ctx = { have: () => have || [], db, app, $, esc, toast, FREE_LIMIT, load, col, lsGet, lsSet, importUrl, show, fill, view, faqItems, stashSeed, refreshBanner: loadBanner,
+const ctx = { have: () => have || [], can, setPrefs: p => { prefs = { ...prefs, ...p }; }, notifyStaff, db, app, $, esc, toast, load, col, lsGet, lsSet, importUrl, show, fill, view, faqItems, stashSeed, refreshBanner: loadBanner,
   invalidate: () => { recipes = null; }, setUnsub: f => { unsub = f; },
-  get smart() { return !!IMPORT_PROXY; }, get user() { return user; }, get isStaff() { return isStaff; }, get isAdmin() { return isAdmin; }, get isReserve() { return isReserve; } };
+  get FREE_LIMIT() { return site.freeLimit; }, get site() { return site; }, get prefs() { return prefs; }, get smart() { return !!IMPORT_PROXY; }, get user() { return user; }, get isStaff() { return isStaff; }, get isAdmin() { return isAdmin; }, get isReserve() { return isReserve; } };
 const P = mountSupport(ctx), S = mountSous(ctx), C = mountCook(ctx), X = mountExtras(ctx), ST = mountStatus(ctx), N = mountNews(ctx);
 ctx.statusAdmin = ST.admin; ctx.newsAdmin = N.admin;
+const SE = mountSettings(ctx); ctx.settingsAdmin = SE.admin; ctx.settingsMe = SE.mine;
 loadBanner(); ST.watchBar();
 
 // Tap a photo to enlarge it

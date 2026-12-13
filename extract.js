@@ -8,12 +8,14 @@ export function recipeTools() {
   // Things that are page furniture, never part of a recipe
   const JUNK_ING = /^(print|pin it|pin|rate this|share|jump to|advertisement|add to|buy|shop|1x|2x|3x|us customary|metric|ingredients?|instructions?|directions?|nutrition|servings?\s*:?\s*$|scale)\b/i;
   const NOISE_STEP = /^(print|pin it|rate this|share this|jump to|advertisement|did you (?:make|try)|leave a (?:comment|review|rating|reply)|tag @|tag us|subscribe|sign up|follow us|join our|get the recipe|click here|read more|related|you (?:may|might) also like|more recipes|watch the video|nutrition|calories|serving size|disclaimer|this post may contain|affiliate|let me know|enjoy!?$)/i;
+  // Calls to action that can sit inside the recipe card itself (download links, newsletter pitches, "printable card" lines)
+  const CTA = /\b(?:download|printable|subscribe|newsletter|sign up for|click here|free e-?book|follow (?:me|us)|all rights reserved|privacy policy|affiliate link)\b/i;
   const norm = s => String(s == null ? "" : s).replace(/\u00a0/g, " ").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim();
   const FOOT = /\s*\[\s*(?:\d{1,2}|[a-z]|note[^\]]{0,12}|[xX✓✔])?\s*\]\s*/g;   // [1] [a] [note 2] [ ] [x] anywhere in the line
 
   const cleanIng = s => {
     let t = norm(s).replace(MARK, "").replace(FOOT, " ").replace(/\s*\((?:affiliate|see note|note)[^)]*\)\s*/ig, " ").replace(/[*†‡]+\s*$/, "").replace(/\s{2,}/g, " ").trim();
-    if (t.length < 2 || t.length > 200 || JUNK_ING.test(t)) return "";
+    if (t.length < 2 || t.length > 200 || JUNK_ING.test(t) || CTA.test(t)) return "";
     if (/^(?:for (?:the )?[^,]{1,40}|optional(?: toppings| garnish)?|toppings?|garnish|special equipment|equipment)\s*:?$/i.test(t) && !/\d/.test(t)) return "";   // group labels
     if (/:\s*$/.test(t) && t.length < 45 && !/\d/.test(t)) return "";
     if (/[.!?]$/.test(t) && t.split(" ").length > 14) return "";    // a sentence, not an ingredient
@@ -21,7 +23,7 @@ export function recipeTools() {
   };
   const cleanStep = s => {
     let t = norm(s).replace(MARK, "").replace(/^(?:step\s*)?\d+\s*[.):\-–]\s+/i, "").replace(/^step\s*\d+\s*[:.\-–]?\s*/i, "").replace(FOOT, " ").replace(/\s{2,}/g, " ").trim();
-    if (t.length < 3 || NOISE_STEP.test(t)) return "";
+    if (t.length < 3 || NOISE_STEP.test(t) || CTA.test(t)) return "";
     if (/:\s*$/.test(t) && t.length < 60) return "";    // "For the sauce:" is a label, not a step
     return t;
   };
@@ -55,7 +57,9 @@ export function extractRecipe(dom, url) {
   const uniq = a => a.filter((v, i) => a.indexOf(v) === i);
   const sim = (a, b) => { const x = String(a).toLowerCase().match(/[a-z0-9]+/g) || [], y = String(b).toLowerCase().match(/[a-z0-9]+/g) || []; return x.filter(w => y.indexOf(w) > -1).length / Math.max(1, Math.min(x.length, y.length)); };
   const BAD = '[class*="comment"],[id*="comment"],[class*="related"],[class*="sidebar"],[class*="widget"],[class*="share"],[class*="social"],[class*="newsletter"],[class*="breadcrumb"],[class*="nutrition"],[class*="review"],[class*="popular"],nav,footer,header,aside';
-  const bad = el => !!(el.closest && el.closest(BAD));
+  // Junk containers only count when they are real containers: a theme class like "has-sidebar" on <body> or <main> must not hide the whole page,
+  // and a box that is itself the recipe card is never junk
+  const bad = el => { const c = el.closest && el.closest(BAD); return !!c && !/^(BODY|HTML|MAIN|ARTICLE)$/.test(c.tagName) && !/recipe|wprm|tasty|mv-create|ingredient|instruction|direction/i.test(String(c.className && c.className.baseVal != null ? c.className.baseVal : c.className || "")); };
 
   // 1. Structured data (what most recipe sites publish): only the real recipe fields, never the story or the comments
   const found = [];
@@ -88,7 +92,7 @@ export function extractRecipe(dom, url) {
       const l = [].slice.call(root.querySelectorAll("ul,ol")).filter(x => inRange(x) && x.querySelectorAll(":scope > li").length > 1)[0];
       if (l) return [].slice.call(l.querySelectorAll(":scope > li")).map(e => txt(e.innerHTML)).filter(Boolean);
       const out = []; let n = (h.closest(HEAD + ",p,div") || h).nextElementSibling;
-      while (n && !/^H[1-6]$/.test(n.tagName) && !bad(n) && out.length < 40) { if (/^(P|DIV)$/.test(n.tagName)) n.innerHTML.split(/<br\s*\/?>/i).map(txt).forEach(t => { if (t.length >= min) out.push(t); }); n = n.nextElementSibling; }
+      while (n && !/^H[1-6]$/.test(n.tagName) && !(n.textContent.trim().length < 40 && /^(?:ingredients?|instructions?|directions?|method|steps?|preparation|notes?|nutrition|equipment|tips?)\b/i.test(n.textContent.trim())) && !bad(n) && out.length < 40) { if (/^(P|DIV)$/.test(n.tagName)) n.innerHTML.split(/<br\s*\/?>/i).map(txt).forEach(t => { if (t.length >= min) out.push(t); }); n = n.nextElementSibling; }
       if (out.length) return out;
     }
     return [];
@@ -119,3 +123,47 @@ export const bookmarklet = gardeUrl => "javascript:" + encodeURIComponent(
   "(function(){try{var recipeTools=" + recipeTools.toString() + ";var f=" + extractRecipe.toString() + ";var r=f(document,location.href);if(!r){alert(\"Garde couldn't find a recipe on this page.\");return}" +
   "var s=btoa(unescape(encodeURIComponent(JSON.stringify(r)))).replace(/\\+/g,\"-\").replace(/\\//g,\"_\").replace(/=+$/,\"\");" +
   "window.open(" + JSON.stringify(gardeUrl) + "+\"#/import/\"+s,\"_blank\")}catch(e){alert(\"Garde error: \"+e.message)}})()");
+
+// ---- Page text cleaner (same code as worker.js): turns a page into plain lines without menus, ads, comments and share bars.
+// Used as the last-resort local reader when a page has no recipe data and no recognisable recipe card.
+const VOID = new Set("area base br col embed hr img input link meta param source track wbr".split(" "));
+const DROP_TAGS = new Set(["script", "style", "noscript", "svg", "iframe", "template", "nav", "footer", "aside", "form", "dialog", "button", "select", "head", "object", "canvas", "video", "audio", "map"]);
+const BLOCK = /^(p|div|section|article|main|header|h[1-6]|ul|ol|li|br|tr|table|blockquote|figure|figcaption|dl|dt|dd|pre|hr|details|summary|label|fieldset)$/;
+const JUNK_ATTR = /(?:^|[\s_-])(ad|ads|adv|advert|advertisement|adslot|sponsor|sponsored|comments?|respond|newsletter|subscribe|subscription|signup|popup|modal|cookie|cookies|consent|gdpr|related|share|sharing|social|sidebar|widget|promo|promoted|banner|breadcrumbs?|bio|jump|toolbar|skip|taboola|outbrain|affiliate|disclosure|paywall|overlay)(?:$|[\s_-])/i;
+const KEEP_ATTR = /recipe|wprm|tasty|mv-create|ingredient|instruction|direction|method|\bstep/i;
+const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", frac12: "½", frac14: "¼", frac34: "¾", deg: "°", rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”", times: "×" };
+const decode = s => s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z0-9]+));/gi, (m, d, h, n) => d ? String.fromCodePoint(+d) : h ? String.fromCodePoint(parseInt(h, 16)) : (ENT[n.toLowerCase()] ?? m));
+const attr = (t, n) => { const m = new RegExp("\\b" + n + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i").exec(t); return m ? decode(m[1] ?? m[2] ?? m[3] ?? "") : ""; };
+const metaOf = (html, key) => { for (const m of html.matchAll(/<meta\b[^>]*>/gi)) { const t = m[0]; if (attr(t, "property").toLowerCase() === key || attr(t, "name").toLowerCase() === key) return attr(t, "content"); } return ""; };
+
+// Turns a web page into plain readable lines, dropping menus, ads, comment sections, share bars and so on.
+export function cleanHtml(html, { junkByName = true } = {}) {
+  html = String(html).replace(/<!--[\s\S]*?-->/g, "").replace(/<![^>]*>|<\?[^>]*>/g, "");
+  const title = decode(metaOf(html, "og:title") || (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html) || [])[1] || "").replace(/\s+/g, " ").trim();
+  const image = metaOf(html, "og:image") || metaOf(html, "twitter:image");
+  const out = []; const stack = []; let skip = 0; const lower = html.toLowerCase();
+  const re = /<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>|([^<]+)|</g; let m;
+  while ((m = re.exec(html))) {
+    if (m[4] !== undefined) { if (!skip) out.push(m[4]); continue; }
+    if (!m[2]) continue;
+    const close = !!m[1], name = m[2].toLowerCase(), a = m[3] || "";
+    if (!close) {
+      if (VOID.has(name) || /\/\s*$/.test(a)) { if (!skip && name === "br") out.push("\n"); continue; }
+      let drop = DROP_TAGS.has(name);
+      if (!drop && junkByName && !/^(html|body|main|article)$/.test(name)) { const id = attr(a, "id"), cl = attr(a, "class"), role = attr(a, "role"); const hay = id + " " + cl; if (JUNK_ATTR.test(hay) && !KEEP_ATTR.test(hay) || /^(navigation|banner|complementary|contentinfo|search)$/.test(role) || attr(a, "aria-hidden") === "true" && !KEEP_ATTR.test(hay)) drop = true; }
+      if (name === "script" || name === "style") { const e = lower.indexOf("</" + name, re.lastIndex); if (e > 0) re.lastIndex = e; }
+      stack.push({ name, drop });
+      if (drop || skip) skip++;
+      else if (BLOCK.test(name)) out.push(name === "li" ? "\n• " : /^h[1-6]$/.test(name) ? "\n\n## " : "\n");
+    } else {
+      let i = stack.length - 1; while (i >= 0 && stack[i].name !== name) i--;
+      if (i < 0) continue;
+      while (stack.length > i) { const t = stack.pop(); if (skip) skip--; else if (BLOCK.test(t.name)) out.push("\n"); if (t.drop && skip && !stack.some(x => x.drop)) skip = 0; }
+    }
+  }
+  let text = decode(out.join("")).replace(/[ \t\u00a0]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n");
+  const SKIPLINE = /^(?:[•\s]*)(?:advertisement|skip to|jump to|print( recipe)?|pin( it| this)?|share|save( recipe)?|rate( this)?|subscribe|follow|sign up|continue reading|scroll to|click|tap|download|get (the|our|my)|free\b.*(ebook|pdf|guide)|you may also|read more|leave a|add to|shop now|buy now|log ?in|sign ?in|privacy|terms|cookie|accept|©)/i;
+  text = text.split("\n").map(l => l.trim()).filter(l => l && l !== "•" && !(l.length < 70 && SKIPLINE.test(l))).join("\n");
+  return { title, image, text };
+}
+

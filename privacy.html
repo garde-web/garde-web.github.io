@@ -11,6 +11,7 @@
 <h3>Where it's kept, and who else sees it</h3>
 <ul><li>Your data is stored with Google Firebase (sign-in and database). The site itself is hosted on GitHub Pages.</li>
 <li><b>Link import:</b> the web address you import is sent to a service that fetches the page for your browser, which may be our own helper or public ones such as corsproxy.io, allorigins.win, codetabs.com and r.jina.ai.</li>
+<li><b>AI recipe reader:</b> when a page has no clean recipe data, the page's text may be sent through our helper to an AI model (Cloudflare Workers AI, or Google Gemini as a backup) whose only job is to copy out the recipe. Your account is used only to confirm you are signed in.</li>
 <li><b>Photo scan:</b> basic scanning happens inside your browser. The photo is not uploaded.</li>
 <li><b>Smart scan (Garde Reserve):</b> the photo is sent to our helper and then to Google's Gemini service, only to read the recipe. We don't keep it unless you choose to keep the scanned card.</li>
 <li>Fonts and a text-recognition tool load from Google Fonts and jsDelivr.</li>
